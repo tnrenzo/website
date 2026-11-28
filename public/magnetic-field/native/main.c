@@ -1,10 +1,16 @@
 #include "raylib.h"
 #include "rlgl.h"
+#include "rcamera.h"
 #include <math.h>
 
 #ifdef PLATFORM_WEB
 #include <emscripten/emscripten.h>
 #endif
+
+/* from raylib's rcamera.h */
+void CameraYaw(Camera *camera, float angle, bool rotateAroundTarget);
+void CameraPitch(Camera *camera, float angle, bool lockView, bool rotateAroundTarget, bool rotateUp);
+void CameraMoveToTarget(Camera *camera, float delta);
 
 typedef struct {
     /* all parameters are taken from wikipedia
@@ -22,37 +28,69 @@ typedef struct {
     Vector3 rotation_angle;
 
     /* magnetic field */
-    float dipole_tilt;
-    Vector3 magnetic_axis;
+    float dipole_tilt;           // angle between spin axis and dipole axis
+    float dipole_tilt_longitude; // east longitude the dipole tilts toward
+    float magnetic_axis_offset_distance;
+    /* in planet radii, planet frame: z = spin axis, x = longitude 0,
+     * y = 90 deg east */
+    Vector3 magnetic_axis_offset;
 } Planet;
 
 static Camera camera = {
-    .position = {10.0f, 4.0f, 5.0f},
+    .position = {15.0f, 4.0f, 10.0f},
     .target = {0.0f, 0.0f, 0.0f},
     .up = {0.0f, 1.0f, 0.0f},
     .fovy = 45.0f,
     .projection = CAMERA_PERSPECTIVE,
 };
 
-static Planet neptune = {.equatorial_radius = 2.4764,
-                         .polar_radius = 2.4341,
-                         .oblateness = 0.01708,
-                         .rotation_period = 57479,
-                         .rotation_phase = 0.0f,
-                         .rotation_angle = {28.32f, 0, 0},
-                         .dipole_tilt = 47.00,
-                         .magnetic_axis = {0, -0.55f, 0}};
+static Planet neptune = {
+    .equatorial_radius = 2.4764,
+    .polar_radius = 2.4341,
+    .oblateness = 0.01708,
+    .rotation_period = 57479,
+    .rotation_phase = 0.0f,
+    .rotation_angle = {28.32f, 0, 0},
+    .dipole_tilt = 47.00,
+    .dipole_tilt_longitude = 360.0f - 72.0f, // 72 deg west
+    .magnetic_axis_offset = {0.17f, 0.46f, -0.24f},
+    .magnetic_axis_offset_distance = 0.55f,
+};
 
-static Planet uranus = {.equatorial_radius = 2.5556,
-                        .polar_radius = 2.4968,
-                        .oblateness = 0.0229,
-                        .rotation_period = 62040,
-                        .rotation_phase = 0.0f,
-                        .rotation_angle = {97.8f, 0, 0},
-                        .dipole_tilt = 59.00,
-                        .magnetic_axis = {0, -0.33f, 0}};
+static Planet uranus = {
+    .equatorial_radius = 2.5556,
+    .polar_radius = 2.4968,
+    .oblateness = 0.0229,
+    .rotation_period = 62040,
+    .rotation_phase = 0.0f,
+    .rotation_angle = {97.8f, 0, 0},
+    .dipole_tilt = 59.00,
+    .dipole_tilt_longitude = 47.7f,
+    .magnetic_axis_offset = {-0.02f, 0.02f, -0.31f},
+    .magnetic_axis_offset_distance = 0.31f,
+};
 
 static float sim_time_scale = 3600;
+
+static Vector3 field_line_vec(float phi, float theta, float L, float radius) {
+    float r = L * radius * (sinf(theta) * sinf(theta));
+    return (Vector3){
+        r * sinf(theta) * cosf(phi),
+        r * cosf(theta),
+        r * sinf(theta) * sinf(phi),
+    };
+}
+
+static void update_orbit_camera() {
+    if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+        Vector2 d = GetMouseDelta();
+        d.x *= 0.001;
+        d.y *= 0.001;
+        CameraYaw(&camera, -d.x, true);
+        CameraPitch(&camera, d.y, true, true, false);
+    }
+    CameraMoveToTarget(&camera, -GetMouseWheelMove() * 0.5);
+}
 
 void DrawPlanet(Planet *p) {
     float axislen =
@@ -75,20 +113,51 @@ void DrawPlanet(Planet *p) {
     DrawSphere((Vector3){0, 0, 0}, p->equatorial_radius, BLUE);
 
     rlPushMatrix();
-    // calculate position of the dipole-dipole line through the correct offset
-    // from the planet core
-    rlTranslatef(p->magnetic_axis.x * p->equatorial_radius,
-                 p->magnetic_axis.y * p->equatorial_radius,
-                 p->magnetic_axis.z * p->equatorial_radius);
-    rlRotatef(p->dipole_tilt, 0.0f, 0.0f, 1.0f);
+    /* calculate position of the dipole-dipole line through the correct offset
+    from the planet core */
+    /* planet frame -> raylib frame: (x, y, z) -> (x, z, -y), so the planet's
+     * spin axis (z) lands on raylib's y; still right-handed */
+    rlTranslatef(p->magnetic_axis_offset.x * p->equatorial_radius,
+                 p->magnetic_axis_offset.z * p->equatorial_radius,
+                 -p->magnetic_axis_offset.y * p->equatorial_radius);
+    /* rlgl applies these to the line bottom-up: first tilt +y toward +x
+     * (longitude 0), then swing that around the spin axis to the right
+     * longitude (rotating +x about +y by L lands on east longitude L) */
+    rlRotatef(p->dipole_tilt_longitude, 0.0f, 1.0f, 0.0f);
+    rlRotatef(-p->dipole_tilt, 0.0f, 0.0f, 1.0f);
 
     DrawLine3D((Vector3){0, -axislen, 0}, (Vector3){0, axislen, 0}, RED);
+
+    /*============ field lines ============*/
+    const float shells[] = {1.5f, 2.0f, 3.0f, 5.0f}; // L, in planet radii
+    const int nshells = sizeof shells / sizeof shells[0];
+    const int ncopies = 8;  // copies around the dipole axis
+    const int npoints = 64; // points along one line
+    Vector3 fieldlines[64];
+
+    for (int s = 0; s < nshells; s++) {
+        for (int j = 0; j < ncopies; j++) {
+            float phi = j * 2 * PI / ncopies;
+
+            for (int i = 0; i < npoints; i++) {
+                float theta = i * PI / (npoints - 1); // 0 .. PI inclusive
+                fieldlines[i] =
+                    field_line_vec(phi, theta, shells[s], p->equatorial_radius);
+            }
+
+            for (int i = 0; i < npoints - 1; i++) {
+                DrawLine3D(fieldlines[i], fieldlines[i + 1], YELLOW);
+            }
+        }
+    }
+
     rlPopMatrix();
     rlPopMatrix();
 
     /* line along orbit */
     DrawLine3D((Vector3){-2.0f * p->equatorial_radius, 0, 0},
                (Vector3){2.0f * p->equatorial_radius, 0, 0}, WHITE);
+    /* arrow */
     DrawCylinderEx((Vector3){2.0f * p->equatorial_radius, 0, 0},
                    (Vector3){2.5f * p->equatorial_radius, 0, 0}, 0.12f, 0.0f,
                    12, WHITE); // orbit direction
@@ -117,6 +186,21 @@ void DrawGrid3D(float xsize, float zsize, int xslices, int zslices) {
     }
 }
 
+/* JS helpers */
+#ifdef PLATFORM_WEB
+static Planet *planets[] = {&uranus, &neptune};
+static int target_planet = 0;
+
+// pass unsguend int to only need larger than check - unsigned wraps around
+EMSCRIPTEN_KEEPALIVE
+void set_planet(unsigned int id) {
+    if (id >= sizeof(planets) / sizeof(planets[0])) {
+        return;
+    }
+    target_planet = id;
+}
+#endif
+
 static void frame(void) {
     float ft = GetFrameTime();
     neptune.rotation_phase +=
@@ -131,15 +215,30 @@ static void frame(void) {
     BeginMode3D(camera);
 
     DrawGrid3D(20.0f, 20.0f, 20, 20);
+
+#ifdef PLATFORM_WEB
+    // JS glue continuation
+    DrawPlanet(planets[target_planet]);
+    update_orbit_camera();
+#else
     // DrawPlanet(&neptune);
     DrawPlanet(&uranus);
+#endif
 
     EndMode3D();
     EndDrawing();
 }
 
 int main(void) {
-    InitWindow(800, 600, "magnetic field");
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE);
+#ifdef PLATFORM_WEB
+    int w = EM_ASM_INT({ return window.innerWidth; });
+    int h = EM_ASM_INT({ return window.innerHeight; });
+#else
+    int w = 800;
+    int h = 600;
+#endif
+    InitWindow(w, h, "magnetic field");
 
 #ifdef PLATFORM_WEB
     // the browser drives the loop instead

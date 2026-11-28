@@ -13,8 +13,14 @@
 
 <body>
     <canvas id="canvas"></canvas>
+    <div class="options">
+        <select id="planet-chooser">
+            <option value="0" selected>uranus</option>
+            <option value="1">neptune</option>
+        </select>
+    </div>
 
-    <script>var Module = { canvas: document.getElementById('canvas') };</script>
+    <script src="/magnetic-field/script.js" defer></script>
     <script src="/magnetic-field/magnetic-field.js" defer></script>
 </body>
 
