@@ -128,7 +128,7 @@ static SkyBackground background = {
     .size = 2000,
 };
 
-static float sim_time_scale = 3600;
+static float sim_time_scale = 1800;  // 30 min/s, keep in sync with DEFAULT_SPEED in script.js
 
 static Vector3 field_line_vec(float phi, float theta, float L, float radius) {
     float r = L * radius * (sinf(theta) * sinf(theta));
@@ -354,6 +354,14 @@ void set_planet(unsigned int id) {
         return;
     }
     target_planet = id;
+}
+
+EMSCRIPTEN_KEEPALIVE
+// s: simulated seconds per real second (1 = real time, max 3 h/s)
+// written as !(in range) so NaN is rejected too (every comparison with NaN is false)
+void set_simulation_speed(float s) {
+    if (!(s >= 1.0f && s <= 10800.0f)) return;
+    sim_time_scale = s;
 }
 #endif
 
