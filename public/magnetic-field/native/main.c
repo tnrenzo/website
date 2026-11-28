@@ -35,6 +35,9 @@ typedef struct {
     /* in planet radii, planet frame: z = spin axis, x = longitude 0,
      * y = 90 deg east */
     Vector3 magnetic_axis_offset;
+    float B0;       // equatorial surface field in tesla
+    float sun_distance; 
+    float magnetopause; // in planet radii
 
     /* visual */
     const char *texture_path;
@@ -68,6 +71,8 @@ static Planet neptune = {
     .dipole_tilt_longitude = 360.0f - 72.0f, // 72 deg west
     .magnetic_axis_offset = {0.17f, 0.46f, -0.24f},
     .magnetic_axis_offset_distance = 0.55f,
+    .B0 = 1.42e-5f,        // 0.142 G
+    .sun_distance = 30.07f, // semi-major axis, AU
     .texture_path = "assets/2k_neptune.png",
 };
 
@@ -82,12 +87,15 @@ static Planet uranus = {
     .dipole_tilt_longitude = 47.7f,
     .magnetic_axis_offset = {-0.02f, 0.02f, -0.31f},
     .magnetic_axis_offset_distance = 0.31f,
+    .B0 = 2.3e-5f,          // 0.23 G
+    .sun_distance = 19.19f, // semi-major axis, AU
+    .magnetopause = 18, // voyager measured 18, we calculate 25
     .texture_path = "assets/2k_uranus.png",
 };
 
 static SkyBackground background = {
     .texture_path = "assets/2k_stars_milky_way.png",
-    .size = 100,
+    .size = 2000,
 };
 
 static float sim_time_scale = 3600;
@@ -101,7 +109,7 @@ static Vector3 field_line_vec(float phi, float theta, float L, float radius) {
     };
 }
 
-static void update_orbit_camera() {
+static void update_orbit_camera(const Planet *p) {
     if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
         Vector2 d = GetMouseDelta();
         d.x *= 0.001;
@@ -109,7 +117,16 @@ static void update_orbit_camera() {
         CameraYaw(&camera, -d.x, true);
         CameraPitch(&camera, d.y, true, true, false);
     }
-    CameraMoveToTarget(&camera, -GetMouseWheelMove() * 0.5);
+
+    /* zoom by a fixed percentage per wheel step, so it works both close to
+     * the planet and out at the edge of Jupiter's magnetosphere */
+    float dist = Vector3Distance(camera.position, camera.target);
+    float delta = -GetMouseWheelMove() * 0.1f * dist;
+    float min_dist = 1.2f * p->equatorial_radius; // don't zoom into the planet
+    float max_dist = 0.5f * background.size;      // stay inside the sky sphere
+    if (dist + delta < min_dist) delta = min_dist - dist;
+    if (dist + delta > max_dist) delta = max_dist - dist;
+    CameraMoveToTarget(&camera, delta);
 }
 
 static void load_planet(Planet *p) {
@@ -148,6 +165,38 @@ static void load_background(SkyBackground *b) {
     b->model = LoadModelFromMesh(m);
     b->model.transform = MatrixRotateX(-90 * DEG2RAD);
     b->model.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = b->texture;
+}
+
+static float magnetopause_standoff(const Planet *p) {
+    if (p->magnetopause > 0) return p-> magnetopause;
+
+    const float mu0 = 4e-7f * PI;
+    const float m_p = 1.6726e-27f; // proton mass kg
+    const float n1 = 5e6f; // solar wind, protons per m^3 at 1AU
+    const float v = 4e5f;  // solar wind speed in m/s 
+
+    float density = n1 / powf(p->sun_distance, 2);
+    float rho = density * m_p;
+    float dp = rho * powf(v, 2); // dynamic pressure
+    return powf(2 * powf(p->B0, 2) / (mu0 * dp), 1.0f / 6.0f);
+}
+
+/* rR: distance from the dipole centre in planet radii,
+ * theta: angle from the dipole axis */
+static float dipole_B(float B0, float rR, float theta) {
+    float c = cosf(theta);
+    return B0 * powf(1 / rR, 3) * sqrtf(1 + 3 * c * c);
+}
+
+static Color field_color(float B) {
+    const float Bmin = 1e-9f; // ~1 nT
+    const float Bmax = 1e-3f; // 10 G
+
+    float t = (log10(B) - log10(Bmin)) / (log10(Bmax) - log10(Bmin));
+    if (t > 1) t = 1;
+    if (t < 0) t = 0;
+    
+    return ColorLerp(GREEN, RED, t);
 }
 
 void DrawBackground(Camera3D *camera, SkyBackground *b) {
@@ -193,24 +242,37 @@ void DrawPlanet(Planet *p) {
     DrawLine3D((Vector3){0, -axislen, 0}, (Vector3){0, axislen, 0}, RED);
 
     /*============ field lines ============*/
-    const float shells[] = {1.5f, 2.0f, 3.0f, 5.0f}; // L, in planet radii
-    const int nshells = sizeof shells / sizeof shells[0];
+    /* shells spaced geometrically from Lmin out to a fraction of the
+     * magnetopause standoff; beyond that the solar wind deforms the field
+     * and the pure dipole shape is wrong */
+    const float Lmin = 1.5f;
+    const float Lmax = 0.6f * magnetopause_standoff(p);
+    const int nshells = 6;
     const int ncopies = 8;  // copies around the dipole axis
     const int npoints = 64; // points along one line
     Vector3 fieldlines[64];
 
     for (int s = 0; s < nshells; s++) {
+        float L = Lmin * powf(Lmax / Lmin, s / (float)(nshells - 1));
+        /* the line leaves/enters the surface where L * sin^2(theta) = 1 */
+        float theta0 = asinf(sqrtf(1.0f / L));
+        float dtheta = (PI - 2 * theta0) / (npoints - 1);
+
         for (int j = 0; j < ncopies; j++) {
             float phi = j * 2 * PI / ncopies;
 
             for (int i = 0; i < npoints; i++) {
-                float theta = i * PI / (npoints - 1); // 0 .. PI inclusive
+                float theta = theta0 + i * dtheta; // theta0 .. PI - theta0
                 fieldlines[i] =
-                    field_line_vec(phi, theta, shells[s], p->equatorial_radius);
+                    field_line_vec(phi, theta, L, p->equatorial_radius);
             }
 
             for (int i = 0; i < npoints - 1; i++) {
-                DrawLine3D(fieldlines[i], fieldlines[i + 1], YELLOW);
+                /* colour each segment by |B| at its midpoint */
+                float tm = theta0 + (i + 0.5f) * dtheta;
+                float rR = L * sinf(tm) * sinf(tm);
+                Color c = field_color(dipole_B(p->B0, rR, tm));
+                DrawLine3D(fieldlines[i], fieldlines[i + 1], c);
             }
         }
     }
@@ -278,14 +340,14 @@ static void frame(void) {
     ClearBackground(BLACK);
     BeginMode3D(camera);
 
-    DrawGrid3D(20.0f, 20.0f, 20, 20);
+    DrawGrid3D(100.0f, 100.0f, 50, 50);
 
     DrawBackground(&camera, &background);
 
 #ifdef PLATFORM_WEB
     // JS glue continuation
     DrawPlanet(planets[target_planet]);
-    update_orbit_camera();
+    update_orbit_camera(planets[target_planet]);
 #else
     // DrawPlanet(&neptune);
     DrawPlanet(&uranus);
