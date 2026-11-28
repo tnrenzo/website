@@ -24,7 +24,7 @@ RUN git init -q . \
 
 WORKDIR /app
 
-COPY public/magnetic-field/native/main.c ./
+COPY public/magnetic-field/native/ ./
 
 RUN mkdir out && emcc main.c \
     -Os \
@@ -32,6 +32,7 @@ RUN mkdir out && emcc main.c \
     -I /raylib/src \
     /raylib/src/libraylib.web.a \
     -s USE_GLFW=3 \
+    --preload-file ./assets@assets \
     -o out/magnetic-field.js
 
 FROM scratch

@@ -1,5 +1,6 @@
 #include "raylib.h"
 #include "rlgl.h"
+#include "raymath.h"
 #include "rcamera.h"
 #include <math.h>
 
@@ -34,7 +35,19 @@ typedef struct {
     /* in planet radii, planet frame: z = spin axis, x = longitude 0,
      * y = 90 deg east */
     Vector3 magnetic_axis_offset;
+
+    /* visual */
+    const char *texture_path;
+    Texture2D texture;
+    Model model;
 } Planet;
+
+typedef struct {
+    int size;
+    const char *texture_path;
+    Texture2D texture;
+    Model model;
+} SkyBackground;
 
 static Camera camera = {
     .position = {15.0f, 4.0f, 10.0f},
@@ -55,6 +68,7 @@ static Planet neptune = {
     .dipole_tilt_longitude = 360.0f - 72.0f, // 72 deg west
     .magnetic_axis_offset = {0.17f, 0.46f, -0.24f},
     .magnetic_axis_offset_distance = 0.55f,
+    .texture_path = "assets/2k_neptune.png",
 };
 
 static Planet uranus = {
@@ -68,6 +82,12 @@ static Planet uranus = {
     .dipole_tilt_longitude = 47.7f,
     .magnetic_axis_offset = {-0.02f, 0.02f, -0.31f},
     .magnetic_axis_offset_distance = 0.31f,
+    .texture_path = "assets/2k_uranus.png",
+};
+
+static SkyBackground background = {
+    .texture_path = "assets/2k_stars_milky_way.png",
+    .size = 100,
 };
 
 static float sim_time_scale = 3600;
@@ -92,6 +112,52 @@ static void update_orbit_camera() {
     CameraMoveToTarget(&camera, -GetMouseWheelMove() * 0.5);
 }
 
+static void load_planet(Planet *p) {
+    p->texture = LoadTexture(p->texture_path);
+    // mesh with uv coordinates
+    Mesh m = GenMeshSphere(p->equatorial_radius, 32, 32);
+
+    // swap uv coordinates
+    for (int i = 0; i < m.vertexCount; i++) {
+        float tmp = m.texcoords[2*i];
+        // u                 v
+        m.texcoords[2*i] = m.texcoords[2*i+1];
+        m.texcoords[2*i+1] = tmp;
+    }
+    UpdateMeshBuffer(m, 1, m.texcoords, m.vertexCount * 2 * sizeof(float), 0);
+
+    p->model = LoadModelFromMesh(m);
+    p->model.transform = MatrixRotateX(-90 * DEG2RAD); // for alignment
+    // attach texture to model
+    p->model.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = p->texture;
+}
+
+static void load_background(SkyBackground *b) {
+    b->texture = LoadTexture(b->texture_path);
+
+    Mesh m = GenMeshSphere(b->size, 16, 16);
+
+    for (int i = 0; i < m.vertexCount; i++) {
+        float tmp = m.texcoords[2*i];
+        // u                 v
+        m.texcoords[2*i] = m.texcoords[2*i+1] + 1; // +1 to flip it cause we are inside the mesh
+        m.texcoords[2*i+1] = tmp;
+    }
+    UpdateMeshBuffer(m, 1, m.texcoords, m.vertexCount * 2 * sizeof(float), 0);
+
+    b->model = LoadModelFromMesh(m);
+    b->model.transform = MatrixRotateX(-90 * DEG2RAD);
+    b->model.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = b->texture;
+}
+
+void DrawBackground(Camera3D *camera, SkyBackground *b) {
+    rlDisableBackfaceCulling();
+    rlDisableDepthMask();
+    DrawModel(b->model, camera->position, 1, WHITE);
+    rlEnableDepthMask();
+    rlEnableBackfaceCulling();
+}
+
 void DrawPlanet(Planet *p) {
     float axislen =
         p->equatorial_radius * 1.6f; // for lines to stick out the planet
@@ -107,10 +173,8 @@ void DrawPlanet(Planet *p) {
 
     rlRotatef(p->rotation_phase, 0.0f, 1.0f, 0.0f);
 
-    // draw the planet, wireframe for easier motion
-    DrawSphereWires((Vector3){0, 0, 0}, p->equatorial_radius * 1.002f, 32, 32,
-                    DARKBLUE);
-    DrawSphere((Vector3){0, 0, 0}, p->equatorial_radius, BLUE);
+    // draw the planet
+    DrawModel(p->model, (Vector3){0, 0, 0}, 1, WHITE);
 
     rlPushMatrix();
     /* calculate position of the dipole-dipole line through the correct offset
@@ -216,6 +280,8 @@ static void frame(void) {
 
     DrawGrid3D(20.0f, 20.0f, 20, 20);
 
+    DrawBackground(&camera, &background);
+
 #ifdef PLATFORM_WEB
     // JS glue continuation
     DrawPlanet(planets[target_planet]);
@@ -240,6 +306,11 @@ int main(void) {
 #endif
     InitWindow(w, h, "magnetic field");
 
+    load_planet(&uranus);
+    load_planet(&neptune);
+
+    load_background(&background);
+
 #ifdef PLATFORM_WEB
     // the browser drives the loop instead
     emscripten_set_main_loop(frame, 0, 1);
@@ -247,6 +318,13 @@ int main(void) {
     while (!WindowShouldClose())
         frame();
 #endif
+    UnloadModel(uranus.model);
+    UnloadModel(neptune.model);
+    UnloadModel(background.model);
+
+    UnloadTexture(uranus.texture);
+    UnloadTexture(neptune.texture);
+    UnloadTexture(background.texture);
 
     CloseWindow();
     return 0;

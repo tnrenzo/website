@@ -7,3 +7,4 @@ raylib/
 # local emscripten output
 public/magnetic-field/magnetic-field.js
 public/magnetic-field/magnetic-field.wasm
+public/magnetic-field/magnetic-field.data
