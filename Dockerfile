@@ -32,6 +32,7 @@ RUN mkdir out && emcc main.c \
     -I /raylib/src \
     /raylib/src/libraylib.web.a \
     -s USE_GLFW=3 \
+    -s ALLOW_MEMORY_GROWTH=1 \
     --preload-file ./assets@assets \
     -o out/magnetic-field.js
 

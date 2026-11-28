@@ -33,5 +33,7 @@ Notes:
       source ~/emsdk/emsdk_env.sh
       make -C raylib/src PLATFORM=PLATFORM_WEB
       emcc public/magnetic-field/native/main.c -Os -DPLATFORM_WEB -I raylib/src \
-          raylib/src/libraylib.web.a -s USE_GLFW=3 -o public/magnetic-field/magnetic-field.js
+          raylib/src/libraylib.web.a -s USE_GLFW=3 -s ALLOW_MEMORY_GROWTH=1 \
+          --preload-file public/magnetic-field/native/assets@assets \
+          -o public/magnetic-field/magnetic-field.js
   then `go run .` and open `/magnetic-field/`.

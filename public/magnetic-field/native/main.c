@@ -93,6 +93,36 @@ static Planet uranus = {
     .texture_path = "assets/2k_uranus.png",
 };
 
+static Planet jupiter = {
+    .equatorial_radius = 7.1488,
+    .polar_radius = 6.6842,
+    .rotation_period = 35733,
+    .rotation_phase = 0.0f,
+    .rotation_angle = {3.13f, 0, 0},
+    .dipole_tilt = 10.31,
+    .dipole_tilt_longitude = 200.0f,
+    .magnetic_axis_offset = {0, 0, 0},
+    .magnetic_axis_offset_distance = 0.0f,
+    .B0 = 4.17e-4f,
+    .sun_distance = 5.2f,
+    .magnetopause = 63, // Io has an effect on magneotpause so we set it
+    .texture_path = "assets/2k_jupiter.png",
+};
+
+static Planet saturn = {
+    .equatorial_radius = 6.0268f,
+    .polar_radius = 5.4364f,
+    .rotation_period = 37956,
+    .rotation_phase = 0.0f,
+    .rotation_angle = {26.73f, 0, 0},
+    .dipole_tilt = 0.01,
+    .magnetic_axis_offset = {0, 0, 0},
+    .magnetic_axis_offset_distance = 0.0f,
+    .B0 = 2.1e-5f,
+    .sun_distance = 9.58f,
+    .texture_path = "assets/2k_saturn.png",
+};
+
 static SkyBackground background = {
     .texture_path = "assets/2k_stars_milky_way.png",
     .size = 2000,
@@ -314,7 +344,7 @@ void DrawGrid3D(float xsize, float zsize, int xslices, int zslices) {
 
 /* JS helpers */
 #ifdef PLATFORM_WEB
-static Planet *planets[] = {&uranus, &neptune};
+static Planet *planets[] = {&uranus, &neptune, &jupiter, &saturn};
 static int target_planet = 0;
 
 // pass unsguend int to only need larger than check - unsigned wraps around
@@ -332,9 +362,13 @@ static void frame(void) {
     neptune.rotation_phase +=
         360 * ft * sim_time_scale / neptune.rotation_period;
     uranus.rotation_phase += 360 * ft * sim_time_scale / uranus.rotation_period;
+    jupiter.rotation_phase += 360 * ft * sim_time_scale / jupiter.rotation_period;
+    saturn.rotation_phase += 360 * ft * sim_time_scale / saturn.rotation_period;
     /* keep rotation between 0 and 360 degrees */
     neptune.rotation_phase = fmodf(neptune.rotation_phase, 360.0f);
     uranus.rotation_phase = fmodf(uranus.rotation_phase, 360.0f);
+    jupiter.rotation_phase = fmodf(jupiter.rotation_phase, 360.0f);
+    saturn.rotation_phase = fmodf(saturn.rotation_phase, 360.0f);
 
     BeginDrawing();
     ClearBackground(BLACK);
@@ -370,6 +404,8 @@ int main(void) {
 
     load_planet(&uranus);
     load_planet(&neptune);
+    load_planet(&jupiter);
+    load_planet(&saturn);
 
     load_background(&background);
 
@@ -382,10 +418,14 @@ int main(void) {
 #endif
     UnloadModel(uranus.model);
     UnloadModel(neptune.model);
+    UnloadModel(jupiter.model);
+    UnloadModel(saturn.model);
     UnloadModel(background.model);
 
     UnloadTexture(uranus.texture);
     UnloadTexture(neptune.texture);
+    UnloadTexture(jupiter.texture);
+    UnloadTexture(saturn.texture);
     UnloadTexture(background.texture);
 
     CloseWindow();
