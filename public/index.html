@@ -5,20 +5,31 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
+    <title>zzzzzz.ing</title>
     <link rel="stylesheet" href="/style.css">
+    <link rel="preload" href="/fonts/IBMPlexMono-Regular.ttf" as="font" type="font/ttf" crossorigin>
 </head>
 
 <body>
+    <header class="header-info">lorenz tanner | lorenz[at]zzzzzz.ing | <a href="https://github.com/tnrenzo">github</a></header>
     <div class="scramble">
         <div>
             <video autoplay loop muted playsinline>
                 <source src="/video.mp4" type="video/mp4">
             </video>
         </div>
-        <a href="/ip">ip</a>
-        <a href="/magnetic-field">magnetic-fields</a>
-        <a href="/turtle">allthewaydown</a>
-        <a href="https://github.com/tnrenzo">gh</a>
+        <div class="item">
+            <a href="/ip">ip</a><br>
+            <small>shows your ip and ua</small>
+        </div>
+        <div class="item">
+            <a href="/magnetic-field">magnetic-field</a><br>
+            <small>planetary magnetospheres, c->wasm</small>
+        </div>
+        <div class="item">
+            <a href="/turtle">allthewaydown</a><br>
+            <small>turtles ofc</small>
+        </div>
     </div>
     <script src="/script.js"></script>
 </body>

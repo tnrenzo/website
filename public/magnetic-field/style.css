@@ -16,3 +16,9 @@ canvas {
     top: 0;
     left: 0;
 }
+
+.texture-credits {
+    position: fixed;
+    bottom: 0.5rem;
+    right: 0.5rem;
+}

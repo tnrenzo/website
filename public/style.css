@@ -1,27 +1,62 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;1,100;1,200;1,300;1,400;1,500;1,600;1,700&display=swap');
+@font-face {
+    font-family: "IBM Plex Mono";
+    src: url("/fonts/IBMPlexMono-Regular.ttf") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
 
 :root {
     color-scheme: light dark;
     background: light-dark(#ffffff, #000000);
     font-family: "IBM Plex Mono", ui-monospace, monospace;
-    font-size: clamp(0.875rem, 0.7125rem + 0.8125vw, 1.6875rem);
+    font-size: clamp(0.875rem, 0.8125rem + 0.3125vw, 1.125rem);
 }
 
 html,
 body {
     overflow: hidden;
+    margin: 0;
 }
 
 /* index.html specific */
 .scramble > * {
     position: absolute;
+    width: max-content;
 }
 
-@media (max-width: 600px) {
-    .scramble video {
-        width: 75vw;
-        height: auto;
-    }
+/* script.js adds .stacked to <html> when the items don't fit the viewport */
+.stacked,
+.stacked body {
+    overflow: auto;
+}
+
+.stacked .scramble {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 12px;
+}
+
+.stacked .scramble > * {
+    position: static;
+    width: auto;
+}
+
+.header-info {
+    font-size: 1rem;
+    top: 0.5rem;
+    left: 0.5rem;
+}
+
+small {
+    font-size: 0.75rem;
+}
+
+.scramble video {
+    display: block;
+    width: clamp(140px, 20vw, 240px);
+    height: auto;
 }
 
 a,
