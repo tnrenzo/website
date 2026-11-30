@@ -404,11 +404,12 @@ int main(void) {
 #ifdef PLATFORM_WEB
     int w = EM_ASM_INT({ return window.innerWidth; });
     int h = EM_ASM_INT({ return window.innerHeight; });
+    InitWindow(w, h, "magnetic field - zzzzzz.ing");
 #else
     int w = 800;
     int h = 600;
-#endif
     InitWindow(w, h, "magnetic field");
+#endif
 
     load_planet(&uranus);
     load_planet(&neptune);
