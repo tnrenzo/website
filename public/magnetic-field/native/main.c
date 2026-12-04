@@ -43,6 +43,13 @@ typedef struct {
     const char *texture_path;
     Texture2D texture;
     Model model;
+
+    /*rings (saturn only for now)*/
+    float ring_inner;
+    float ring_outer;
+    const char *ring_texture_path;
+    Texture2D ring_texture;
+    Model ring_model;
 } Planet;
 
 typedef struct {
@@ -121,6 +128,9 @@ static Planet saturn = {
     .B0 = 2.1e-5f,
     .sun_distance = 9.58f,
     .texture_path = "assets/2k_saturn.png",
+    .ring_inner = 7.45f,
+    .ring_outer = 13.68f,
+    .ring_texture_path = "assets/2k_saturn_ring_alpha.png",
 };
 
 static SkyBackground background = {
@@ -129,6 +139,8 @@ static SkyBackground background = {
 };
 
 static float sim_time_scale = 1800;  // 30 min/s, keep in sync with DEFAULT_SPEED in script.js
+
+static bool draw_field_lines = true;
 
 static Vector3 field_line_vec(float phi, float theta, float L, float radius) {
     float r = L * radius * (sinf(theta) * sinf(theta));
@@ -159,6 +171,54 @@ static void update_orbit_camera(const Planet *p) {
     CameraMoveToTarget(&camera, delta);
 }
 
+Mesh gen_ring_mesh(float r0, float r1, int segments) {
+    Mesh m = {0};
+    m.vertexCount   = 2*(segments+1); // innter+outer per angle, +1 so the seam has UVs
+    m.triangleCount = 2*segments;
+
+    m.vertices  = RL_CALLOC(m.vertexCount * 3, sizeof(float));
+    m.normals   = RL_CALLOC(m.vertexCount * 3, sizeof(float));
+    m.texcoords = RL_CALLOC(m.vertexCount * 2, sizeof(float));
+    m.indices   = RL_CALLOC(m.triangleCount * 3, sizeof(unsigned short));
+
+    for (int i = 0; i <= segments; i++) {
+        float a = 2 * PI * i / segments;
+        float c = cosf(a), s = sinf(a);
+        int in = 2 * i, out = 2 * i + 1; // vertex indices
+
+        // inner vertex
+        m.vertices[3*in + 0] = r0 * c;
+        m.vertices[3*in + 1] = 0;
+        m.vertices[3*in + 2] = r0 * s;
+        m.texcoords[2*in + 0] = 0.0f;
+        m.texcoords[2*in + 1] = 0.5f;
+        m.normals[3*in + 1] = 1.0f;
+
+        // outer vertex
+        m.vertices[3*out + 0] = r1 * c;
+        m.vertices[3*out + 1] = 0;
+        m.vertices[3*out + 2] = r1 * s;
+        m.texcoords[2*out + 0] = 1.0f;
+        m.texcoords[2*out + 1] = 0.5f;
+        m.normals[3*out + 1] = 1.0f;
+    }
+
+    for (int i = 0; i < segments; i++) {
+        unsigned short in0 = 2 * i, out0 = 2 * i + 1;
+        unsigned short in1 = 2 * i + 2, out1 = 2 * i + 3;
+        // quad = two triangles
+        m.indices[6*i + 0] = in0;
+        m.indices[6*i + 1] = out0;
+        m.indices[6*i + 2] = in1;
+        m.indices[6*i + 3] = in1;
+        m.indices[6*i + 4] = out0;
+        m.indices[6*i + 5] = out1;
+    }
+
+    UploadMesh(&m, false); // copy to the GPU; false = static
+    return m;
+}
+
 static void load_planet(Planet *p) {
     p->texture = LoadTexture(p->texture_path);
     // mesh with uv coordinates
@@ -177,6 +237,12 @@ static void load_planet(Planet *p) {
     p->model.transform = MatrixRotateX(-90 * DEG2RAD); // for alignment
     // attach texture to model
     p->model.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = p->texture;
+
+    if (p->ring_outer > 0)  {
+        p->ring_texture = LoadTexture(p->ring_texture_path);
+        p->ring_model = LoadModelFromMesh(gen_ring_mesh(p->ring_inner, p->ring_outer, 128));
+        p->ring_model.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = p->ring_texture;
+    }
 }
 
 static void load_background(SkyBackground *b) {
@@ -237,6 +303,15 @@ void DrawBackground(Camera3D *camera, SkyBackground *b) {
     rlEnableBackfaceCulling();
 }
 
+void draw_rings(const Planet *p) {
+    if (p->ring_outer <= 0) return;
+    rlDisableBackfaceCulling();
+    rlDisableDepthMask();
+    DrawModel(p->ring_model, (Vector3){0, 0, 0}, 1.0f, WHITE);
+    rlEnableDepthMask();
+    rlEnableBackfaceCulling();
+}
+
 void DrawPlanet(Planet *p) {
     float axislen =
         p->equatorial_radius * 1.6f; // for lines to stick out the planet
@@ -254,6 +329,7 @@ void DrawPlanet(Planet *p) {
 
     // draw the planet
     DrawModel(p->model, (Vector3){0, 0, 0}, 1, WHITE);
+    draw_rings(p);
 
     rlPushMatrix();
     /* calculate position of the dipole-dipole line through the correct offset
@@ -275,37 +351,38 @@ void DrawPlanet(Planet *p) {
     /* shells spaced geometrically from Lmin out to a fraction of the
      * magnetopause standoff; beyond that the solar wind deforms the field
      * and the pure dipole shape is wrong */
-    const float Lmin = 1.5f;
-    const float Lmax = 0.6f * magnetopause_standoff(p);
-    const int nshells = 6;
-    const int ncopies = 8;  // copies around the dipole axis
-    const int npoints = 64; // points along one line
-    Vector3 fieldlines[64];
+    if (draw_field_lines) {
+        const float Lmin = 1.5f;
+        const float Lmax = 0.6f * magnetopause_standoff(p);
+        const int nshells = 6;
+        const int ncopies = 8;  // copies around the dipole axis
+        const int npoints = 64; // points along one line
+        Vector3 fieldlines[64];
 
-    for (int s = 0; s < nshells; s++) {
-        float L = Lmin * powf(Lmax / Lmin, s / (float)(nshells - 1));
-        /* the line leaves/enters the surface where L * sin^2(theta) = 1 */
-        float theta0 = asinf(sqrtf(1.0f / L));
-        float dtheta = (PI - 2 * theta0) / (npoints - 1);
+        for (int s = 0; s < nshells; s++) {
+            float L = Lmin * powf(Lmax / Lmin, s / (float)(nshells - 1));
+            /* the line leaves/enters the surface where L * sin^2(theta) = 1 */
+            float theta0 = asinf(sqrtf(1.0f / L));
+            float dtheta = (PI - 2 * theta0) / (npoints - 1);
 
-        for (int j = 0; j < ncopies; j++) {
-            float phi = j * 2 * PI / ncopies;
+            for (int j = 0; j < ncopies; j++) {
+                float phi = j * 2 * PI / ncopies;
 
-            for (int i = 0; i < npoints; i++) {
-                float theta = theta0 + i * dtheta; // theta0 .. PI - theta0
-                fieldlines[i] =
-                    field_line_vec(phi, theta, L, p->equatorial_radius);
+                for (int i = 0; i < npoints; i++) {
+                    float theta = theta0 + i * dtheta; // theta0 .. PI - theta0
+                    fieldlines[i] =
+                        field_line_vec(phi, theta, L, p->equatorial_radius);
+                }
+
+                for (int i = 0; i < npoints - 1; i++) {
+                    /* colour each segment by |B| at its midpoint */
+                    float tm = theta0 + (i + 0.5f) * dtheta;
+                    float rR = L * sinf(tm) * sinf(tm);
+                    Color c = field_color(dipole_B(p->B0, rR, tm));
+                    DrawLine3D(fieldlines[i], fieldlines[i + 1], c);
+                }
             }
-
-            for (int i = 0; i < npoints - 1; i++) {
-                /* colour each segment by |B| at its midpoint */
-                float tm = theta0 + (i + 0.5f) * dtheta;
-                float rR = L * sinf(tm) * sinf(tm);
-                Color c = field_color(dipole_B(p->B0, rR, tm));
-                DrawLine3D(fieldlines[i], fieldlines[i + 1], c);
-            }
-        }
-    }
+        }}
 
     rlPopMatrix();
     rlPopMatrix();
@@ -362,6 +439,12 @@ EMSCRIPTEN_KEEPALIVE
 void set_simulation_speed(float s) {
     if (!(s >= 1.0f && s <= 10800.0f)) return;
     sim_time_scale = s;
+}
+
+EMSCRIPTEN_KEEPALIVE
+void show_field_lines(bool show) {
+    if (show) draw_field_lines = true;
+    else draw_field_lines = false;
 }
 #endif
 
@@ -430,12 +513,16 @@ int main(void) {
     UnloadModel(jupiter.model);
     UnloadModel(saturn.model);
     UnloadModel(background.model);
+    
+    UnloadModel(saturn.ring_model);
 
     UnloadTexture(uranus.texture);
     UnloadTexture(neptune.texture);
     UnloadTexture(jupiter.texture);
     UnloadTexture(saturn.texture);
     UnloadTexture(background.texture);
+
+    UnloadTexture(saturn.ring_texture);
 
     CloseWindow();
     return 0;

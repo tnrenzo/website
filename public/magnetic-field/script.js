@@ -38,3 +38,24 @@ function show_sim_speed() {
 // "input" fires while dragging, so the label follows the knob live
 simspeed_slider.addEventListener("input", show_sim_speed);
 show_sim_speed(); // initial text on page load
+
+document.addEventListener("keyup", (e) => {
+  if (e.key == "1") {
+    Module._set_planet(0);
+  } else if (e.key == "2") {
+    Module._set_planet(1);
+  } else if (e.key == "3") {
+    Module._set_planet(2);
+  } else if (e.key == "4") {
+    Module._set_planet(3);
+  }
+});
+
+show_lines_check = document.getElementById("show_field_lines");
+document.addEventListener("change", () => {
+  if (show_lines_check.checked) {
+    Module._show_field_lines(true);
+  } else {
+    Module._show_field_lines(false);
+  }
+})
