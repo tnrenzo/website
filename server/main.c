@@ -97,6 +97,32 @@ int main() {
 
         printf("connected: %s:%s\n", clienthost, clientport);
 
+        size_t req_size = 1024 * 1024; // 1MB
+        unsigned char *req_buf = malloc(req_size);
+        if (req_buf == NULL) {
+            perror("malloc");
+            close(conn);
+            continue;
+        }
+        req_buf[0] = '\0';
+        size_t size_written = 0;
+
+        while (!strstr((char *)req_buf, "\r\n\r\n")) {
+            ssize_t retread = read(conn, req_buf + size_written, req_size - size_written - 1);
+            if (retread < 0) {
+                perror("read");
+                break;
+            } else if (retread == 0) {
+                break;
+            } else {
+                size_written += retread;
+            }
+            req_buf[size_written] = '\0';
+        }
+
+        if (debug) printf("%s", req_buf);
+        free(req_buf);
+
         char response[16384];
         char body[8192] = "Hello World over HTTP\n";
         int written = snprintf(response, sizeof response, HTTP_HEADER, 200, "OK", (int)strlen(body), body);
