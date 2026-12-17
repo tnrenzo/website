@@ -8,6 +8,8 @@
 #include <emscripten/emscripten.h>
 #endif
 
+#define AU_UNITS 14960.0f
+
 /* from raylib's rcamera.h */
 void CameraYaw(Camera *camera, float angle, bool rotateAroundTarget);
 void CameraPitch(Camera *camera, float angle, bool lockView, bool rotateAroundTarget, bool rotateUp);
@@ -133,14 +135,31 @@ static Planet saturn = {
     .ring_texture_path = "assets/2k_saturn_ring_alpha.png",
 };
 
+static Planet sun = {
+    .equatorial_radius = 69.5500f,
+    .sun_distance = 0,
+    .rotation_period = 2193000, // based on carrington standart
+    .texture_path = "assets/2k_sun.png",
+};
+
 static SkyBackground background = {
     .texture_path = "assets/2k_stars_milky_way.png",
-    .size = 2000,
+    .size = 200000,
 };
 
 static float sim_time_scale = 1800;  // 30 min/s, keep in sync with DEFAULT_SPEED in script.js
 
 static bool draw_field_lines = true;
+
+static void place(Planet *p) {
+    p->orbital_position = (Vector3){ p->sun_distance * AU_UNITS, 0, 0 };
+}
+
+static void focus_camera(const Planet *p) {
+    camera.target = p->orbital_position;
+    float r = p->equatorial_radius;
+    camera.position = Vector3Add(p->orbital_position, (Vector3){ 3*r, r, 2*r });
+}
 
 static Vector3 field_line_vec(float phi, float theta, float L, float radius) {
     float r = L * radius * (sinf(theta) * sinf(theta));
@@ -165,7 +184,7 @@ static void update_orbit_camera(const Planet *p) {
     float dist = Vector3Distance(camera.position, camera.target);
     float delta = -GetMouseWheelMove() * 0.1f * dist;
     float min_dist = 1.2f * p->equatorial_radius; // don't zoom into the planet
-    float max_dist = 0.5f * background.size;      // stay inside the sky sphere
+    float max_dist = 0.8f * background.size;      // stay inside the sky sphere
     if (dist + delta < min_dist) delta = min_dist - dist;
     if (dist + delta > max_dist) delta = max_dist - dist;
     CameraMoveToTarget(&camera, delta);
@@ -382,7 +401,8 @@ void DrawPlanet(Planet *p) {
                     DrawLine3D(fieldlines[i], fieldlines[i + 1], c);
                 }
             }
-        }}
+        }
+    }
 
     rlPopMatrix();
     rlPopMatrix();
@@ -421,7 +441,7 @@ void DrawGrid3D(float xsize, float zsize, int xslices, int zslices) {
 
 /* JS helpers */
 #ifdef PLATFORM_WEB
-static Planet *planets[] = {&uranus, &neptune, &jupiter, &saturn};
+static Planet *planets[] = {&uranus, &neptune, &jupiter, &saturn, &sun};
 static int target_planet = 0;
 
 // pass unsguend int to only need larger than check - unsigned wraps around
@@ -431,6 +451,7 @@ void set_planet(unsigned int id) {
         return;
     }
     target_planet = id;
+    focus_camera(planets[target_planet]);
 }
 
 EMSCRIPTEN_KEEPALIVE
@@ -455,17 +476,19 @@ static void frame(void) {
     uranus.rotation_phase += 360 * ft * sim_time_scale / uranus.rotation_period;
     jupiter.rotation_phase += 360 * ft * sim_time_scale / jupiter.rotation_period;
     saturn.rotation_phase += 360 * ft * sim_time_scale / saturn.rotation_period;
+    sun.rotation_phase += 360 * ft * sim_time_scale / sun.rotation_period;
     /* keep rotation between 0 and 360 degrees */
     neptune.rotation_phase = fmodf(neptune.rotation_phase, 360.0f);
     uranus.rotation_phase = fmodf(uranus.rotation_phase, 360.0f);
     jupiter.rotation_phase = fmodf(jupiter.rotation_phase, 360.0f);
     saturn.rotation_phase = fmodf(saturn.rotation_phase, 360.0f);
+    sun.rotation_phase = fmodf(sun.rotation_phase, 360.0f);
 
     BeginDrawing();
     ClearBackground(BLACK);
     BeginMode3D(camera);
 
-    DrawGrid3D(100.0f, 100.0f, 50, 50);
+    DrawGrid3D(1e6f, 1e6f, 25, 25);
 
     DrawBackground(&camera, &background);
 
@@ -493,11 +516,18 @@ int main(void) {
     int h = 600;
     InitWindow(w, h, "magnetic field");
 #endif
+    rlSetClipPlanes(0.1, 1e6);
 
     load_planet(&uranus);
+    place(&uranus);
     load_planet(&neptune);
+    place(&neptune);
     load_planet(&jupiter);
+    place(&jupiter);
     load_planet(&saturn);
+    place(&saturn);
+    load_planet(&sun);
+    place(&sun);
 
     load_background(&background);
 
@@ -512,17 +542,20 @@ int main(void) {
     UnloadModel(neptune.model);
     UnloadModel(jupiter.model);
     UnloadModel(saturn.model);
-    UnloadModel(background.model);
-    
     UnloadModel(saturn.ring_model);
+
+    UnloadModel(sun.model);
+    UnloadModel(background.model);
+
 
     UnloadTexture(uranus.texture);
     UnloadTexture(neptune.texture);
     UnloadTexture(jupiter.texture);
     UnloadTexture(saturn.texture);
-    UnloadTexture(background.texture);
+    UnloadTexture(saturn.texture);
 
-    UnloadTexture(saturn.ring_texture);
+    UnloadTexture(sun.texture);
+    UnloadTexture(background.texture);
 
     CloseWindow();
     return 0;
