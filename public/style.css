@@ -65,6 +65,10 @@ small {
     aspect-ratio: 9 / 16;
 }
 
+.stacked .scramble canvas {
+    width: clamp(160px, 34vw, 280px);
+}
+
 a,
 a:visited {
     color: inherit;

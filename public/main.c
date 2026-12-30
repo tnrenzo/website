@@ -6,7 +6,7 @@
 
 static const int screen_height = 1280;
 static const int screen_width = 720;
-static const char window_title[] = "render";
+static const char window_title[] = "zzzzzz.ing";
 
 static Camera3D cam = {
     .fovy = 90,
