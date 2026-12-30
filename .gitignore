@@ -8,3 +8,6 @@ raylib/
 public/magnetic-field/magnetic-field.js
 public/magnetic-field/magnetic-field.wasm
 public/magnetic-field/magnetic-field.data
+public/moon.js
+public/moon.wasm
+public/moon.data

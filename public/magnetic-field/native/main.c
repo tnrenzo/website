@@ -4,9 +4,7 @@
 #include "rcamera.h"
 #include <math.h>
 
-#ifdef PLATFORM_WEB
 #include <emscripten/emscripten.h>
-#endif
 
 /* from raylib's rcamera.h */
 void CameraYaw(Camera *camera, float angle, bool rotateAroundTarget);
@@ -420,7 +418,6 @@ void DrawGrid3D(float xsize, float zsize, int xslices, int zslices) {
 }
 
 /* JS helpers */
-#ifdef PLATFORM_WEB
 static Planet *planets[] = {&uranus, &neptune, &jupiter, &saturn};
 static int target_planet = 0;
 
@@ -446,7 +443,6 @@ void show_field_lines(bool show) {
     if (show) draw_field_lines = true;
     else draw_field_lines = false;
 }
-#endif
 
 static void frame(void) {
     float ft = GetFrameTime();
@@ -469,14 +465,8 @@ static void frame(void) {
 
     DrawBackground(&camera, &background);
 
-#ifdef PLATFORM_WEB
-    // JS glue continuation
     DrawPlanet(planets[target_planet]);
     update_orbit_camera(planets[target_planet]);
-#else
-    // DrawPlanet(&neptune);
-    DrawPlanet(&uranus);
-#endif
 
     EndMode3D();
     EndDrawing();
@@ -484,15 +474,9 @@ static void frame(void) {
 
 int main(void) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
-#ifdef PLATFORM_WEB
     int w = EM_ASM_INT({ return window.innerWidth; });
     int h = EM_ASM_INT({ return window.innerHeight; });
     InitWindow(w, h, "magnetic field - zzzzzz.ing");
-#else
-    int w = 800;
-    int h = 600;
-    InitWindow(w, h, "magnetic field");
-#endif
 
     load_planet(&uranus);
     load_planet(&neptune);
@@ -501,29 +485,7 @@ int main(void) {
 
     load_background(&background);
 
-#ifdef PLATFORM_WEB
-    // the browser drives the loop instead
     emscripten_set_main_loop(frame, 0, 1);
-#else
-    while (!WindowShouldClose())
-        frame();
-#endif
-    UnloadModel(uranus.model);
-    UnloadModel(neptune.model);
-    UnloadModel(jupiter.model);
-    UnloadModel(saturn.model);
-    UnloadModel(background.model);
-    
-    UnloadModel(saturn.ring_model);
 
-    UnloadTexture(uranus.texture);
-    UnloadTexture(neptune.texture);
-    UnloadTexture(jupiter.texture);
-    UnloadTexture(saturn.texture);
-    UnloadTexture(background.texture);
-
-    UnloadTexture(saturn.ring_texture);
-
-    CloseWindow();
     return 0;
 }

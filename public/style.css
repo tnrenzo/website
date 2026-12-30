@@ -58,6 +58,13 @@ small {
     height: auto;
 }
 
+.scramble canvas {
+    display: block;
+    width: clamp(160px, 22vw, 280px);
+    height: auto;
+    aspect-ratio: 9 / 16;
+}
+
 a,
 a:visited {
     color: inherit;

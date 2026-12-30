@@ -20,8 +20,7 @@
 Goal: a 3D visualisation of Uranus' and Neptune's magnetic fields with accurate position, rotation,
 rotation speed and axis/dipole tilt. The camera transitions smoothly between the planets.
 
-- `native/main.c`: **all** of the simulation and rendering, in C with raylib. Compiled to wasm with emscripten.
-- `native/Makefile`: native desktop build against the system raylib (not used for the web build).
+- `native/main.c`: **all** of the simulation and rendering, in C with raylib. Pure emscripten/web code, compiled to wasm.
 - `index.html`: hosts the canvas (id `canvas`, which raylib's web backend expects), sets up `Module`
   inline and loads `magnetic-field.js`.
 
@@ -31,9 +30,10 @@ Notes:
 - Local web build uses emsdk at `~/emsdk` and the raylib checkout at `./raylib` (gitignored). Any recent
   raylib commit works; the Dockerfile pins one via `RAYLIB_COMMIT`. Mirror the Dockerfile's `emcc` flags:
       source ~/emsdk/emsdk_env.sh
-      make -C raylib/src PLATFORM=PLATFORM_WEB
+      make -C raylib/src PLATFORM=PLATFORM_WEB CUSTOM_CFLAGS="-DSUPPORT_FILEFORMAT_JPG=1"
       emcc public/magnetic-field/native/main.c -Os -DPLATFORM_WEB -I raylib/src \
           raylib/src/libraylib.web.a -s USE_GLFW=3 -s ALLOW_MEMORY_GROWTH=1 \
           --preload-file public/magnetic-field/native/assets@assets \
           -o public/magnetic-field/magnetic-field.js
-  then `go run .` and open `/magnetic-field/`.
+  The front page moon demo (`public/main.c`) is built the same way, with `2k_moon.jpg` and
+  `public/resources` preloaded, into `public/moon.js`. Then `go run .` and open `/` or `/magnetic-field/`.
