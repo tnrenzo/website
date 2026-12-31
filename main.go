@@ -22,6 +22,8 @@ func main() {
 	dir := http.Dir(root)
 	files := http.FileServer(dir)
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		// caches (browser, Cloudflare) must revalidate, so deploys show up immediately
+		w.Header().Set("Cache-Control", "no-cache")
 		f, err := dir.Open(r.URL.Path)
 		if errors.Is(err, os.ErrNotExist) {
 			serveNotFound(w, root)
