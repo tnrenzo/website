@@ -1,3 +1,4 @@
+#include <math.h>
 #include <raylib.h>
 #include <raymath.h>
 #include <emscripten/emscripten.h>
@@ -96,6 +97,7 @@ static void frame(void) {
 
     celestial_body *body = bodies[target_body];
     body->angle += 2.5f * GetFrameTime();
+    fmodf(body->angle, 360.0f);
 
     BeginTextureMode(target);
         ClearBackground(BLACK);
