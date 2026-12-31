@@ -25,10 +25,10 @@ RUN git init -q . \
 # front page moon shader demo
 WORKDIR /app
 
-COPY public/main.c public/2k_moon.jpg ./
+COPY public/moon.c public/2k_moon.jpg ./
 COPY public/resources ./resources
 
-RUN mkdir out && emcc main.c \
+RUN mkdir out && emcc moon.c \
     -Os \
     -DPLATFORM_WEB \
     -I /raylib/src \

@@ -1,8 +1,10 @@
 #include "raylib.h"
 #include "raymath.h"
 #include <emscripten/emscripten.h>
+#include <emscripten/html5.h>
 
 #define GLSL_VERSION 100
+#define CANVAS_SELECTOR "#moon-canvas"
 
 static const int screen_height = 1280;
 static const int screen_width = 720;
@@ -19,10 +21,38 @@ static Texture2D moon_tex;
 static Shader shader;
 static Model moon;
 static RenderTexture2D target;
+static int resolution_location;
+static int canvas_width = screen_width;
+static int canvas_height = screen_height;
 static float moon_angle = 0.0f;
 static Vector3 moon_axis = {0.0f, 1.0f, 0.116f}; // ~6.7 degree axial tilt
 
+static void resize_canvas(void) {
+    double css_width, css_height;
+    if (emscripten_get_element_css_size(CANVAS_SELECTOR, &css_width, &css_height) != EMSCRIPTEN_RESULT_SUCCESS) return;
+    if (css_width <= 0.0 || css_height <= 0.0) return;
+
+    double dpr = emscripten_get_device_pixel_ratio();
+    int width = (int)(css_width * dpr + 0.5);
+    int height = (int)(css_height * dpr + 0.5);
+    if (width < 1) width = 1;
+    if (height < 1) height = 1;
+    if (width == canvas_width && height == canvas_height) return;
+
+    SetWindowSize(width, height);
+    canvas_width = width;
+    canvas_height = height;
+
+    UnloadRenderTexture(target);
+    target = LoadRenderTexture(width, height);
+
+    float resolution[2] = {(float)width, (float)height};
+    SetShaderValue(shader, resolution_location, resolution, SHADER_UNIFORM_VEC2);
+}
+
 static void frame(void) {
+    resize_canvas();
+
     moon_angle += 2.5f * GetFrameTime();
 
     BeginTextureMode(target);
@@ -48,7 +78,7 @@ int main() {
     moon_tex = LoadTexture("2k_moon.jpg");
     shader = LoadShader(0, TextFormat("resources/shaders/glsl%i/dither.fs", GLSL_VERSION));
 
-    int resolution_location = GetShaderLocation(shader, "resolution");
+    resolution_location = GetShaderLocation(shader, "resolution");
     float resolution[2] = {(float)screen_width, (float)screen_height};
     SetShaderValue(shader, resolution_location, resolution, SHADER_UNIFORM_VEC2);
 
