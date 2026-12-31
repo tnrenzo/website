@@ -11,7 +11,20 @@
 </head>
 
 <body>
-    <header class="header-info">lorenz tanner | lorenz[at]zzzzzz.ing | <a href="https://github.com/tnrenzo">github</a></header>
+    <header class="header-info">
+        <span>lorenz tanner | lorenz[at]zzzzzz.ing | <a href="https://github.com/tnrenzo">github</a></span>
+        <nav class="planet-dots" aria-label="Celestial bodies">
+            <button type="button" class="planet-dot" data-planet="mercury" title="Mercury" aria-label="Mercury" style="--planet-color: rgba(122, 125, 130, 1)"></button>
+            <button type="button" class="planet-dot" data-planet="venus" title="Venus" aria-label="Venus" style="--planet-color: rgba(227, 198, 138, 1)"></button>
+            <button type="button" class="planet-dot" data-planet="earth" title="Earth" aria-label="Earth" style="--planet-color: rgba(43, 108, 176, 1)"></button>
+            <button type="button" class="planet-dot active" data-planet="moon" title="Moon" aria-label="Moon" style="--planet-color: rgba(176, 179, 184, 1)"></button>
+            <button type="button" class="planet-dot" data-planet="mars" title="Mars" aria-label="Mars" style="--planet-color: rgba(193, 68, 14, 1)"></button>
+            <button type="button" class="planet-dot" data-planet="jupiter" title="Jupiter" aria-label="Jupiter" style="--planet-color: rgba(200, 138, 91, 1)"></button>
+            <button type="button" class="planet-dot" data-planet="saturn" title="Saturn" aria-label="Saturn" style="--planet-color: rgba(223, 200, 142, 1)"></button>
+            <button type="button" class="planet-dot" data-planet="uranus" title="Uranus" aria-label="Uranus" style="--planet-color: rgba(127, 216, 232, 1)"></button>
+            <button type="button" class="planet-dot" data-planet="neptune" title="Neptune" aria-label="Neptune" style="--planet-color: rgba(40, 75, 155, 1)"></button>
+        </nav>
+    </header>
     <div class="scramble">
         <div>
             <video autoplay loop muted playsinline aria-hidden="true">

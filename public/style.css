@@ -44,8 +44,35 @@ body {
 }
 
 .header-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
     font-size: 1rem;
     padding: 0.5rem;
+}
+
+.planet-dots {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0 0.25rem;
+}
+
+.planet-dot {
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--planet-color);
+    cursor: pointer;
+}
+
+.planet-dot.active {
+    outline: 2px solid var(--planet-color);
+    outline-offset: 2px;
 }
 
 small {

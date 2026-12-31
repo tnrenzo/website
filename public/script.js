@@ -43,6 +43,17 @@
         }
     }
 
+    const planetDots = [...document.querySelectorAll('.planet-dot')]
+
+    function selectPlanet(id) {
+        planetDots.forEach((dot, i) => dot.classList.toggle('active', i === id))
+        window.Module?._set_planet?.(id)
+    }
+
+    planetDots.forEach((dot, id) => {
+        dot.addEventListener('click', () => selectPlanet(id))
+    })
+
     let pending
     window.addEventListener('resize', () => {
         cancelAnimationFrame(pending)
