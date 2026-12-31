@@ -7,12 +7,12 @@
 #define CANVAS_SELECTOR "#moon-canvas"
 
 static const int screen_height = 1280;
-static const int screen_width = 720;
+static const int screen_width = screen_height; // two variables cause I think it's cleaner and more verbose
 static const char window_title[] = "zzzzzz.ing";
 
 static Camera3D cam = {
     .fovy = 90,
-    .position = (Vector3){0, 0, 3},
+    .position = (Vector3){0, 0, 2},
     .projection = CAMERA_PERSPECTIVE,
     .target = (Vector3){0, 0, 0},
     .up = (Vector3){0, 1, 0},

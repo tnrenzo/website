@@ -54,7 +54,7 @@ small {
 
 .scramble video {
     display: block;
-    width: clamp(140px, 20vw, 240px);
+    width: clamp(180px, 20vw, 280px);
     height: auto;
 }
 
@@ -62,7 +62,7 @@ small {
     display: block;
     width: clamp(160px, 22vw, 280px);
     height: auto;
-    aspect-ratio: 9 / 16;
+    aspect-ratio: 1 / 1;
 }
 
 .stacked .scramble canvas {
