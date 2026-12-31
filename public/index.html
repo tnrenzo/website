@@ -30,15 +30,7 @@
     </div>
     <script>
         var Module = {
-            canvas: document.getElementById('moon-canvas'),
-            onRuntimeInitialized() {
-                // emscripten can set inline width/height; let the stylesheet size it
-                setTimeout(() => {
-                    Module.canvas.style.removeProperty('width');
-                    Module.canvas.style.removeProperty('height');
-                    window.dispatchEvent(new Event('resize'));
-                }, 0);
-            }
+            canvas: document.getElementById('moon-canvas')
         };
     </script>
     <script src="/moon.js?v=2" defer></script>
