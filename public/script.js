@@ -1,3 +1,17 @@
+function isLightMode() {
+  const raw = getComputedStyle(document.documentElement).colorScheme.trim();
+  const tokens = raw.split(/\s+/).filter(Boolean);
+
+  if (tokens.includes('light') && !tokens.includes('dark')) return true;
+  if (tokens.includes('dark') && !tokens.includes('light')) return false;
+  // neither: fall back to just looking at the page color
+  return getComputedStyle(document.documentElement).backgroundColor === 'rgb(255, 255, 255)';
+}
+
+function applyBackground() {
+  Module._set_background(isLightMode())
+}
+
 (() => {
     const elements = [...document.querySelectorAll('.scramble > *')]
     const header = document.querySelector('.header-info')
@@ -63,4 +77,11 @@
         ?.addEventListener('loadedmetadata', scramble) // in case it has no width/height attrs
     document.fonts?.ready.then(scramble)
     scramble()
+
+    // only check background after emscripten did it's thing
+    Module.onRuntimeInitialized = () => {
+        applyBackground()
+        matchMedia('(prefers-color-schema: dark)')
+          .addEventListener('change', applyBackground)
+    }
 })();

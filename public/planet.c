@@ -26,6 +26,8 @@ static int resolution_location;
 static int canvas_width = screen_width;
 static int canvas_height = screen_height;
 
+Color background = BLACK;
+
 static void resize_canvas(void) {
     double css_width, css_height;
     if (emscripten_get_element_css_size(CANVAS_SELECTOR, &css_width, &css_height) != EMSCRIPTEN_RESULT_SUCCESS) return;
@@ -92,6 +94,11 @@ void set_planet(unsigned int id) {
     target_body = id;
 }
 
+EMSCRIPTEN_KEEPALIVE
+void set_background(int light) {
+    background = light ? WHITE : BLACK;
+}
+
 static void frame(void) {
     resize_canvas();
 
@@ -100,7 +107,7 @@ static void frame(void) {
     fmodf(body->angle, 360.0f);
 
     BeginTextureMode(target);
-        ClearBackground(BLACK);
+        ClearBackground(background);
         BeginMode3D(cam);
             DrawModelEx(body->model, (Vector3){0, 0, 0}, body->axis, body->angle,
                         (Vector3){1.0f, 1.0f, 1.0f}, WHITE);
@@ -108,7 +115,7 @@ static void frame(void) {
     EndTextureMode();
 
     BeginDrawing();
-        ClearBackground(BLACK);
+        ClearBackground(background);
         BeginShaderMode(shader);
             DrawTextureRec(target.texture,
                 (Rectangle){0, 0, (float)target.texture.width, -(float)target.texture.height},
