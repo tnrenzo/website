@@ -81,7 +81,7 @@ function applyBackground() {
     // only check background after emscripten did it's thing
     Module.onRuntimeInitialized = () => {
         applyBackground()
-        matchMedia('(prefers-color-schema: dark)')
+        matchMedia('(prefers-color-scheme: dark)')
           .addEventListener('change', applyBackground)
     }
 })();
